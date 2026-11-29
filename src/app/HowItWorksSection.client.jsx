@@ -63,7 +63,7 @@ const NICHE_DATA = {
     accentColor: "#10B981",
     ctaLink: "/ingenieria-topografia",
     ctaText: "Ver soluciones de Topografía & Ingeniería →",
-    description: "Levantamientos milimétricos, modelado digital de elevación y control temporal para planificación y auditoría de proyectos civiles.",
+    description: "Levantamientos fotogramétricos (con opción de precisión centimétrica georreferenciada mediante apoyo GCP/RTK o integrando tus datos técnicos), modelado digital de elevación (MDS/MDT) y control temporal de obra.",
     steps: [
       {
         step: "01",

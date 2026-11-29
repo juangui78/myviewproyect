@@ -34,8 +34,8 @@ const SectionOne = React.memo(function SectionOne() {
                         Escaneo 3D de <span className="text-primary text-glow-animated">Alta Precisión</span>
                     </h1>
                     <p className="text-lg text-gray-300 leading-relaxed mb-6">
-                        Captura cada detalle con precisión milimétrica gracias a nuestra tecnología
-                        de <strong className="text-white">fotogrametría aérea</strong>. Obtén modelos 3D realistas y detallados de terrenos y edificaciones.
+                        Captura cada detalle con <strong className="text-white">alta resolución visual y escala métrica</strong> gracias a nuestra tecnología
+                        de <strong className="text-white">fotogrametría aérea</strong> (con opción de precisión centimétrica georreferenciada mediante apoyo GCP/RTK para proyectos técnicos).
                     </p>
                     <ul className="space-y-3 text-gray-400">
                         <li className="flex items-center gap-3">
