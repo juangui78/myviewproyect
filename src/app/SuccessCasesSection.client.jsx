@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import axios from "axios";
 
@@ -146,10 +147,11 @@ export default React.memo(function SuccessCasesSection() {
                 p.name?.toLowerCase().includes(caseItem.id)
               );
               
-              if (matchedDbProject && matchedDbProject.urlImage) {
+              if (matchedDbProject) {
                 return {
                   ...caseItem,
-                  image: matchedDbProject.urlImage
+                  image: matchedDbProject.urlImage || caseItem.image,
+                  demoUrl: matchedDbProject.id ? `/proyectos/${matchedDbProject.id}` : null
                 };
               }
               return caseItem;
@@ -320,7 +322,22 @@ export default React.memo(function SuccessCasesSection() {
                 </ul>
               </div>
 
-              {/* Testimonial Quote */}
+                {/* Live 3D Demo CTA */}
+                {item.demoUrl && (
+                  <div className="mb-6">
+                    <Link
+                      href={item.demoUrl}
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary to-secondary text-black font-bold text-sm shadow-[0_0_20px_rgba(12,219,255,0.25)] hover:shadow-[0_0_28px_rgba(12,219,255,0.45)] hover:scale-[1.02] transition-all duration-300"
+                    >
+                      <span>Explorar Demo 3D en vivo</span>
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                      </svg>
+                    </Link>
+                  </div>
+                )}
+
+                {/* Testimonial Quote */}
               <div className="pt-5 border-t border-white/10 mt-auto bg-white/[0.02] p-4 rounded-2xl border border-white/5">
                 <p className="text-xs md:text-sm text-gray-300 italic leading-relaxed mb-3">
                   &ldquo;{item.quote}&rdquo;

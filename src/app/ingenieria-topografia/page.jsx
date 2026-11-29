@@ -266,7 +266,7 @@ export default function IngenieriaTopografiaPage() {
                 </span>
               </h2>
               <p className="text-lg text-gray-300 leading-relaxed mb-6">
-                Reduce drásticamente el tiempo de recolección en campo. Captura miles de coordenadas en minutos con una resolución visual excepcional y precisión métrica confiable.
+                Reduce drásticamente el tiempo de recolección en campo. Captura miles de coordenadas en minutos con resolución visual excepcional y <strong className="text-white">opción de precisión centimétrica georreferenciada mediante apoyo GCP/RTK</strong>, o integra directamente tus levantamientos técnicos existentes.
               </p>
               <ul className="space-y-3 text-gray-400">
                 <li className="flex items-center gap-3">
@@ -275,13 +275,19 @@ export default function IngenieriaTopografiaPage() {
                 </li>
                 <li className="flex items-center gap-3">
                   <Check className="text-secondary w-4 h-4 flex-shrink-0" />
-                  <span>Modelado digital de superficies de gran fidelidad técnica.</span>
+                  <span>Modelos digitales de elevación (MDS de superficie y MDT de terreno desnudo).</span>
                 </li>
                 <li className="flex items-center gap-3">
                   <Check className="text-primary w-4 h-4 flex-shrink-0" />
-                  <span>Mapeo y ortomosaicos aéreos precisos en formato GeoTIFF.</span>
+                  <span>Ortomosaicos aéreos a escala real listos en formato GeoTIFF y exportación CAD/GIS.</span>
                 </li>
               </ul>
+              <div className="mt-6 p-4 rounded-xl bg-white/[0.03] border border-emerald-500/20 text-xs text-gray-300 leading-relaxed">
+                <span className="text-[#10B981] font-semibold block mb-1">
+                  Alcance técnico en vegetación densa:
+                </span>
+                La fotogrametría aérea reconstruye con rigor toda la superficie visible desde cámara. En predios con cobertura de bosque cerrado donde se requiera topografía bajo dosel, recomendamos complementar con tecnología LiDAR o levantamiento topográfico en tierra.
+              </div>
             </motion.div>
           </div>
         </motion.div>
