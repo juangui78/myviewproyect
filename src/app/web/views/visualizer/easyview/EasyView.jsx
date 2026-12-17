@@ -12,6 +12,17 @@ import InformationCard from '../components/information/InformationCard';
 import Whatsapp from '@/web/global_components/icons/Whatsapp';
 import Compass from '../components/compass/Compass';
 import { getCompassHeadingDeg, getNorthResetCameraPosition } from '../utils/northUtils';
+import {
+  createContourOverlayMaterial,
+  createContourOverlayGroup,
+  disposeContourOverlayGroup,
+} from '../utils/contourShader';
+import {
+  buildSceneHeightGrid,
+  drapeSnapshotOnScene,
+  buildCadastralThreeGroup,
+  disposeCadastralThreeGroup,
+} from '../utils/cadastralProjection';
 import gsap from 'gsap';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -234,6 +245,11 @@ export default function EasyView({ modelUrl, previewUrl = null, currentModel, pr
   const backgroundTextureRef = useRef(null);
   const gridMeshRef = useRef(null);
   const compassRef = useRef(null);
+  const loadedModelSceneRef = useRef(null);
+  const modelBoundsRef = useRef(null);
+  const heightGridRef = useRef(null);
+  const contourGroupRef = useRef(null);
+  const cadastralGroupRef = useRef(null);
   const lastCompassDegRef = useRef(0);
   const northOffsetRef = useRef(currentModel?.northOffset || 0);
   northOffsetRef.current = currentModel?.northOffset || 0;
@@ -289,6 +305,11 @@ export default function EasyView({ modelUrl, previewUrl = null, currentModel, pr
   const [showMarkers, setShowMarkers] = useState(true);
   const [showBackground360, setShowBackground360] = useState(Boolean(currentModel?.background360));
   const [isSavingCam, setIsSavingCam] = useState(false);
+  const [showContours, setShowContours] = useState(false);
+  const [contourInterval, setContourInterval] = useState(2);
+  const [showCadastral, setShowCadastral] = useState(false);
+  const [cadastralSnapshot, setCadastralSnapshot] = useState(null);
+  const [modelSceneVersion, setModelSceneVersion] = useState(0);
 
   const showBackground360Ref = useRef(showBackground360);
   showBackground360Ref.current = showBackground360;
@@ -319,6 +340,133 @@ export default function EasyView({ modelUrl, previewUrl = null, currentModel, pr
       renderer.setClearColor(0x020b12, 1);
     }
   }, [showBackground360]);
+
+  const cadastralHasSnapshot = Boolean(currentModel?.cadastralConfig?.hasSnapshot);
+  const cadastralSnapshotId = currentModel?.cadastralConfig?.snapshotId || currentModel?._id;
+
+  useEffect(() => {
+    let active = true;
+    if (!cadastralHasSnapshot || !cadastralSnapshotId) {
+      setCadastralSnapshot(null);
+      return () => { active = false; };
+    }
+
+    axios
+      .get(`/api/controllers/cadastral/${cadastralSnapshotId}?t=${Date.now()}`)
+      .then((res) => {
+        if (!active) return;
+        setCadastralSnapshot(res.data?.snapshot || null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.warn('No se pudo cargar snapshot catastral en EasyView:', err?.message);
+      });
+
+    return () => { active = false; };
+  }, [cadastralHasSnapshot, cadastralSnapshotId]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const modelScene = loadedModelSceneRef.current;
+
+    if (contourGroupRef.current) {
+      if (scene) scene.remove(contourGroupRef.current);
+      disposeContourOverlayGroup(contourGroupRef.current, { disposeMaterial: true });
+      contourGroupRef.current = null;
+    }
+
+    if (!showContours || !scene || !modelScene) return;
+
+    const baseElevation =
+      cadastralSnapshot?.geoAnchor?.baseElevation ??
+      currentModel?.cadastralConfig?.geoAnchor?.baseElevation ??
+      0;
+
+    const mat = createContourOverlayMaterial({
+      interval: contourInterval,
+      baseElevation,
+      showContours: true,
+      dimTerrain: 0.0,
+    });
+    const group = createContourOverlayGroup(modelScene, mat);
+    scene.add(group);
+    contourGroupRef.current = group;
+
+    return () => {
+      if (sceneRef.current && contourGroupRef.current === group) {
+        sceneRef.current.remove(group);
+      }
+      disposeContourOverlayGroup(group, { disposeMaterial: true });
+      if (contourGroupRef.current === group) {
+        contourGroupRef.current = null;
+      }
+    };
+  }, [showContours, contourInterval, modelSceneVersion, cadastralSnapshot, currentModel]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const modelScene = loadedModelSceneRef.current;
+    const bounds = modelBoundsRef.current;
+
+    if (cadastralGroupRef.current) {
+      if (scene) scene.remove(cadastralGroupRef.current);
+      disposeCadastralThreeGroup(cadastralGroupRef.current);
+      cadastralGroupRef.current = null;
+    }
+
+    if (!showCadastral || !cadastralSnapshot || !scene || !modelScene || !bounds) return;
+
+    if (!heightGridRef.current) {
+      heightGridRef.current = buildSceneHeightGrid(modelScene, bounds, 96);
+    }
+
+    const anchor =
+      cadastralSnapshot.geoAnchor || currentModel?.cadastralConfig?.geoAnchor;
+    const draped = drapeSnapshotOnScene(
+      cadastralSnapshot,
+      modelScene,
+      bounds,
+      anchor,
+      northOffsetRef.current,
+      heightGridRef.current
+    );
+    const group = buildCadastralThreeGroup(draped, {
+      parcels: true,
+      constructions: true,
+      officialContours: true,
+    });
+    scene.add(group);
+    cadastralGroupRef.current = group;
+
+    const dimmedMaterials = [];
+    modelScene.traverse((node) => {
+      if (!node.isMesh || !node.material || node.userData?.isContourOverlay) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      mats.forEach((mat) => {
+        if (!mat?.color) return;
+        if (!mat.userData.__origColor) {
+          mat.userData.__origColor = mat.color.clone();
+        }
+        mat.color.copy(mat.userData.__origColor).multiplyScalar(0.62);
+        dimmedMaterials.push(mat);
+      });
+    });
+
+    return () => {
+      dimmedMaterials.forEach((mat) => {
+        if (mat?.color && mat.userData?.__origColor) {
+          mat.color.copy(mat.userData.__origColor);
+        }
+      });
+      if (sceneRef.current && cadastralGroupRef.current === group) {
+        sceneRef.current.remove(group);
+      }
+      disposeCadastralThreeGroup(group);
+      if (cadastralGroupRef.current === group) {
+        cadastralGroupRef.current = null;
+      }
+    };
+  }, [showCadastral, cadastralSnapshot, modelSceneVersion, currentModel]);
 
   const handleSaveCameraPosition = async () => {
     if (!cameraRef.current || !controlsRef.current || !currentModel?._id) return;
@@ -500,6 +648,25 @@ export default function EasyView({ modelUrl, previewUrl = null, currentModel, pr
           }
           scene.add(optimizedGltf.scene);
         }
+
+        loadedModelSceneRef.current = optimizedGltf.scene;
+        heightGridRef.current = null;
+        const modelBox = new THREE.Box3().setFromObject(optimizedGltf.scene);
+        const modelCenter = modelBox.getCenter(new THREE.Vector3());
+        const modelSize = modelBox.getSize(new THREE.Vector3());
+        modelBoundsRef.current = {
+          minX: modelBox.min.x,
+          maxX: modelBox.max.x,
+          minY: modelBox.min.y,
+          maxY: modelBox.max.y,
+          minZ: modelBox.min.z,
+          maxZ: modelBox.max.z,
+          width: Math.max(modelSize.x, 1),
+          depth: Math.max(modelSize.z, 1),
+          centerX: modelCenter.x,
+          centerZ: modelCenter.z,
+        };
+        setModelSceneVersion((v) => v + 1);
 
         if (isSceneConfigured) {
           setIsLoading(false);
@@ -850,6 +1017,11 @@ export default function EasyView({ modelUrl, previewUrl = null, currentModel, pr
       rendererRef.current = null;
       backgroundTextureRef.current = null;
       gridMeshRef.current = null;
+      loadedModelSceneRef.current = null;
+      modelBoundsRef.current = null;
+      heightGridRef.current = null;
+      contourGroupRef.current = null;
+      cadastralGroupRef.current = null;
 
       if (currentMount) {
         currentMount.innerHTML = ''; // Remover el canvas del DOM explícitamente
@@ -946,6 +1118,50 @@ export default function EasyView({ modelUrl, previewUrl = null, currentModel, pr
                   {!showBackground360 ? "Rejilla 3D" : (currentModel?.background360 ? "Fondo 360°" : "Fondo 3D")}
                 </span>
               </button>
+
+              {/* Botón Curvas de Nivel */}
+              <button
+                onClick={() => setShowContours(!showContours)}
+                title={showContours ? "Ocultar Curvas de Nivel" : "Ver Curvas de Nivel"}
+                className={`border border-white/20 bg-black/60 backdrop-blur-md text-white h-10 px-3 rounded-full hover:bg-black/80 transition-all font-medium shadow-lg flex items-center justify-center select-none text-xs gap-1.5 ${showContours ? 'border-[#0CDBFF] text-[#0CDBFF] shadow-[0_0_10px_rgba(12,219,255,0.4)]' : ''}`}
+              >
+                <svg className={`w-4 h-4 ${showContours ? 'text-[#0CDBFF]' : 'text-white'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 17c3-4 6-4 9 0s6 4 9 0" />
+                  <path d="M3 12c3-4 6-4 9 0s6 4 9 0" />
+                  <path d="M3 7c3-4 6-4 9 0s6 4 9 0" />
+                </svg>
+                <span className="hidden sm:inline">Curvas</span>
+              </button>
+
+              {showContours && (
+                <button
+                  onClick={() => setContourInterval((prev) => (prev === 1 ? 2 : prev === 2 ? 5 : prev === 5 ? 10 : 1))}
+                  title="Cambiar equidistancia de curvas"
+                  className="border border-[#0CDBFF]/50 bg-black/70 backdrop-blur-md text-[#0CDBFF] h-10 px-2.5 rounded-full hover:bg-black/90 transition-all font-bold shadow-lg flex items-center justify-center select-none text-[11px]"
+                >
+                  {contourInterval}m
+                </button>
+              )}
+
+              {/* Botón Mapa Catastral (si el proyecto tiene snapshot guardado) */}
+              {cadastralSnapshot && (
+                <button
+                  onClick={() => {
+                    const next = !showCadastral;
+                    if (next) setShowBackground360(false);
+                    setShowCadastral(next);
+                  }}
+                  title={showCadastral ? "Ocultar Mapa Catastral" : "Ver Mapa Catastral"}
+                  className={`border border-white/20 bg-black/60 backdrop-blur-md text-white h-10 px-3 rounded-full hover:bg-black/80 transition-all font-medium shadow-lg flex items-center justify-center select-none text-xs gap-1.5 ${showCadastral ? 'border-emerald-400 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : ''}`}
+                >
+                  <svg className={`w-4 h-4 ${showCadastral ? 'text-emerald-300' : 'text-white'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                    <line x1="9" y1="3" x2="9" y2="18" />
+                    <line x1="15" y1="6" x2="15" y2="21" />
+                  </svg>
+                  <span className="hidden sm:inline">Catastro</span>
+                </button>
+              )}
 
               {/* Botón Guardar Posición de Cámara Inicial (Restringido a Superadmin o Creador del Proyecto) */}
               {canSaveCamera && (

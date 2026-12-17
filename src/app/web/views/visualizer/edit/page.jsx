@@ -1405,6 +1405,7 @@ const App = () => {
                             onReset={handleResetMarkers}
                             lightMode={light}
                             showTerrains={toggleTerrains}
+                            areTerrainsVisible={showTerrains}
                             currentView={currentView}
                             onChangeView={(view) => {
                                 if (view === 'free') {

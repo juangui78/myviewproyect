@@ -2,8 +2,19 @@ import "./globals.css";
 import { Providers } from './providers'
 
 export const metadata = {
+  metadataBase: new URL("https://www.my-view.com.co"),
   title: "MyView_",
-  description: "MyView_",
+  description:
+    "Plataforma web de fotogrametría aérea y visualización 3D para inmobiliarias, constructoras, ingeniería y topografía.",
+  openGraph: {
+    title: "MyView_",
+    description:
+      "Explora terrenos y proyectos en 3D desde el navegador: inventario interactivo de lotes, panorámicas 360° y seguimiento temporal de obra.",
+    url: "https://www.my-view.com.co",
+    siteName: "MyView_",
+    locale: "es_CO",
+    type: "website",
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

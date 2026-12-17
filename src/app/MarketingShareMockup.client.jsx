@@ -24,7 +24,7 @@ export default function MarketingShareMockup() {
             </div>
             <div>
               <p className="text-xs font-bold text-white leading-tight">Enlace Compartido</p>
-              <p className="text-[10px] font-mono text-emerald-400">myview.com/proyectos/valle-real</p>
+              <p className="text-[10px] font-mono text-emerald-400">my-view.com.co/proyectos/valle-real</p>
             </div>
           </div>
 
