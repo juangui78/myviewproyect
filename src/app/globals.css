@@ -233,4 +233,34 @@ canvas {
   animation-play-state: paused;
 }
 
+.hero-video-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 0.75px, transparent 0.75px);
+  background-size: 4px 4px;
+}
+
+/* Cuadros holográficos animados alrededor del video del hero */
+@keyframes holo-tile-pulse {
+  0%, 100% {
+    opacity: 0.16;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.03);
+  }
+}
+
+.hero-holo-tile {
+  animation-name: holo-tile-pulse;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-holo-tile {
+    animation: none;
+  }
+}
+
 

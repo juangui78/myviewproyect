@@ -103,6 +103,63 @@ const models_schema = new Schema({
       required: false
     }
   },
+  cadastralConfig: {
+    hasSnapshot: {
+      type: Boolean,
+      default: false
+    },
+    snapshotId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CadastralSnapshot',
+      required: false
+    },
+    source: {
+      type: String,
+      required: false
+    },
+    sourceLabel: {
+      type: String,
+      required: false
+    },
+    fetchedAt: {
+      type: Date,
+      required: false
+    },
+    parcelCount: {
+      type: Number,
+      default: 0
+    },
+    geoAnchor: {
+      lat: {
+        type: Number,
+        required: false
+      },
+      lng: {
+        type: Number,
+        required: false
+      },
+      baseElevation: {
+        type: Number,
+        default: 0
+      },
+      offsetX: {
+        type: Number,
+        default: 0
+      },
+      offsetZ: {
+        type: Number,
+        default: 0
+      },
+      rotationOffset: {
+        type: Number,
+        default: 0
+      },
+      scale: {
+        type: Number,
+        default: 1
+      }
+    }
+  },
 
 });
 

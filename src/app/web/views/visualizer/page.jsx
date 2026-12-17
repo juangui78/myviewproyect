@@ -51,6 +51,10 @@ const TerrainDetailCard = dynamic(() => import('./components/terrainDetail/Terra
 import Compass, { CompassSync } from './components/compass/Compass';
 import Minimap, { MinimapSync } from './components/minimap/Minimap';
 import { getCameraWorldAzimuthDeg, getNorthResetCameraPosition, normalizeDegrees, computeModelBoundsAndFootprint } from './utils/northUtils';
+import ContourOverlay3D from './components/cadastral/ContourOverlay3D';
+import CadastralLayer3D from './components/cadastral/CadastralLayer3D';
+import PlanLayersPanel from './components/cadastral/PlanLayersPanel';
+import CadastralEditorSection from './components/cadastral/CadastralEditorSection';
 
 const BackArrowIcon = ({ className = "w-4 h-4" }) => (
   <svg 
@@ -130,7 +134,7 @@ const CaptureHelper = ({ onReady }) => {
     return null;
 };
 
-const FadedGrid = () => {
+const FadedGrid = ({ y = -0.05 }) => {
     const shaderMaterial = React.useMemo(() => {
         return new THREE.ShaderMaterial({
             uniforms: {
@@ -182,7 +186,7 @@ const FadedGrid = () => {
     }, []);
 
     return (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]}>
             <planeGeometry args={[1000, 1000]} />
             <primitive object={shaderMaterial} attach="material" />
         </mesh>
@@ -986,6 +990,7 @@ const App = () => {
     const [isEditingMode, setIsEditingMode] = useState(false);
     const [editMarkerType, setEditMarkerType] = useState('area');
     const [distanceMarkers, setDistanceMarkers] = useState([]);
+    const [isQuickMeasuring, setIsQuickMeasuring] = useState(false);
     const [originalTerrains, setOriginalTerrains] = useState([]);
     const [originalView360Markers, setOriginalView360Markers] = useState([]);
     const [isAdd360ModalOpen, setIsAdd360ModalOpen] = useState(false);
@@ -995,6 +1000,26 @@ const App = () => {
     const [isUploading360, setIsUploading360] = useState(false);
     const [defaultCamera, setDefaultCamera] = useState(null);
     const [originalDefaultCamera, setOriginalDefaultCamera] = useState(null);
+
+    // Estados de curvas de nivel, modo plano técnico y capas catastrales (Antioquia)
+    const [showContours, setShowContours] = useState(false);
+    const [contourInterval, setContourInterval] = useState(2);
+    const [isBlueprintMode, setIsBlueprintMode] = useState(false);
+    const [isLayersPanelOpen, setIsLayersPanelOpen] = useState(false);
+    const [showCadastral, setShowCadastral] = useState(false);
+    const [cadastralSnapshot, setCadastralSnapshot] = useState(null);
+    const [cadastralGeoAnchor, setCadastralGeoAnchor] = useState(null);
+    const [cadastralVisibility, setCadastralVisibility] = useState({
+        parcels: true,
+        constructions: true,
+        officialContours: false,
+        roads: false,
+        streams: false,
+        labels: true,
+    });
+    const [selectedParcel, setSelectedParcel] = useState(null);
+    const loadedCadastralIdRef = React.useRef(null);
+    const cadastralFallbackAnchorRef = React.useRef(null);
 
     const [isStreamingHighRes, setIsStreamingHighRes] = useState(false);
     const [streamingProgress, setStreamingProgress] = useState(0);
@@ -1228,9 +1253,9 @@ const App = () => {
 
     const handleAddDistanceMarker = (position) => {
         const newMarker = {
-            id: distanceMarkers.length + 1,
+            id: Date.now(),
             position,
-            label: `M ${distanceMarkers.length + 1}`,
+            label: `M ${distanceMarkers.length >= 2 ? 1 : distanceMarkers.length + 1}`,
         };
 
         if (distanceMarkers.length >= 2) {
@@ -1239,12 +1264,46 @@ const App = () => {
             setDistanceMarkers(prev => {
                 const updated = [...prev, newMarker];
                 if (updated.length === 2) {
-                    setEditMarkersMode(false);
+                    if (isQuickMeasuring) {
+                        setIsQuickMeasuring(false);
+                    } else {
+                        setEditMarkersMode(false);
+                    }
                 }
                 return updated;
             });
         }
     };
+
+    const handleToggleQuickMeasure = useCallback(() => {
+        if (isQuickMeasuring) {
+            setIsQuickMeasuring(false);
+            setDistanceMarkers([]);
+        } else {
+            setDistanceMarkers([]);
+            setIsAutoRotate(false);
+            setIsQuickMeasuring(true);
+        }
+    }, [isQuickMeasuring]);
+
+    const quickMeasuredDistance = useMemo(() => {
+        if (distanceMarkers.length < 2) return null;
+        const p1 = new THREE.Vector3(...distanceMarkers[0].position);
+        const p2 = new THREE.Vector3(...distanceMarkers[1].position);
+        return p1.distanceTo(p2);
+    }, [distanceMarkers]);
+
+    useEffect(() => {
+        if (!isQuickMeasuring && (isEditingMode || distanceMarkers.length === 0)) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                setIsQuickMeasuring(false);
+                setDistanceMarkers([]);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isQuickMeasuring, isEditingMode, distanceMarkers.length]);
 
     const changeLight = () => {
         setLight(prevLight => prevLight === 'sunset' ? 'lobby' : 'sunset')
@@ -1758,6 +1817,169 @@ const App = () => {
         }
     }, [isModelLoaded, applyInitialCamera]);
 
+    // Cargar snapshot catastral propio desde BD sin bloquear el modelo 3D
+    const cadastralHasSnapshot = Boolean(currentModel?.cadastralConfig?.hasSnapshot);
+    const cadastralLookupId = currentModel?.cadastralConfig?.snapshotId || currentModel?._id;
+    cadastralFallbackAnchorRef.current = currentModel?.cadastralConfig?.geoAnchor || null;
+
+    useEffect(() => {
+        let active = true;
+        if (!cadastralHasSnapshot || !cadastralLookupId) {
+            loadedCadastralIdRef.current = null;
+            setCadastralSnapshot(null);
+            setCadastralGeoAnchor(null);
+            setSelectedParcel(null);
+            return () => { active = false; };
+        }
+
+        // Evitar doble fetch si handleCadastralSnapshotUpdated ya cargó este snapshot
+        if (loadedCadastralIdRef.current === String(cadastralLookupId)) {
+            return () => { active = false; };
+        }
+
+        axios
+            .get(`/api/controllers/cadastral/${cadastralLookupId}?t=${Date.now()}`)
+            .then((res) => {
+                if (!active) return;
+                const snap = res.data?.snapshot || null;
+                loadedCadastralIdRef.current = snap?._id ? String(snap._id) : String(cadastralLookupId);
+                setCadastralSnapshot(snap);
+                setCadastralGeoAnchor(snap?.geoAnchor || cadastralFallbackAnchorRef.current || null);
+                setSelectedParcel(null);
+            })
+            .catch((err) => {
+                if (!active) return;
+                console.warn('No se pudo cargar snapshot catastral:', err?.message);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [cadastralHasSnapshot, cadastralLookupId]);
+
+    const handleToggleContours = useCallback(() => {
+        setShowContours((prev) => {
+            const next = !prev;
+            if (next) setIsLayersPanelOpen(true);
+            return next;
+        });
+    }, []);
+
+    useEffect(() => {
+        const scene = gltf?.scene;
+        if (!isModelLoaded || !scene) return;
+        const shouldDim = (showCadastral || isBlueprintMode) && !isElevationMode;
+        const factor = isBlueprintMode ? 0.52 : 0.62;
+        const touched = [];
+
+        scene.traverse((node) => {
+            if (!node.isMesh || !node.material || node.userData?.isContourOverlay) return;
+            const mats = Array.isArray(node.material) ? node.material : [node.material];
+            mats.forEach((mat) => {
+                if (!mat?.color) return;
+                if (!mat.userData.__origColor) {
+                    mat.userData.__origColor = mat.color.clone();
+                }
+                if (shouldDim) {
+                    mat.color.copy(mat.userData.__origColor).multiplyScalar(factor);
+                    touched.push(mat);
+                } else {
+                    mat.color.copy(mat.userData.__origColor);
+                }
+            });
+        });
+
+        return () => {
+            touched.forEach((mat) => {
+                if (mat?.color && mat.userData?.__origColor) {
+                    mat.color.copy(mat.userData.__origColor);
+                }
+            });
+        };
+    }, [gltf, isModelLoaded, showCadastral, isBlueprintMode, isElevationMode]);
+
+    const handleToggleCadastral = useCallback(() => {
+        if (!cadastralSnapshot) {
+            if (!isPublish) {
+                setIsEditingMode(true);
+                toast.info('Abre "Catastro Antioquia & Cota" en el panel derecho para vincular el predio.');
+            } else {
+                toast.info('Este proyecto aún no tiene un mapa catastral vinculado.');
+            }
+            return;
+        }
+        setShowCadastral((prev) => {
+            const next = !prev;
+            if (next) {
+                setShowBackground360(false);
+                setIsLayersPanelOpen(true);
+            } else {
+                setSelectedParcel(null);
+            }
+            return next;
+        });
+    }, [cadastralSnapshot, isPublish]);
+
+    const handleToggleBlueprintMode = useCallback(() => {
+        setIsBlueprintMode((prev) => {
+            const next = !prev;
+            if (next) {
+                setIsAutoRotate(false);
+                setCurrentView('plant');
+                setShowContours(true);
+                setShowBackground360(false);
+                if (cadastralSnapshot) {
+                    setShowCadastral(true);
+                }
+                setIsLayersPanelOpen(true);
+            } else {
+                setCurrentView('3d');
+            }
+            return next;
+        });
+    }, [cadastralSnapshot]);
+
+    const handleToggleCadastralLayer = useCallback((layerKey) => {
+        setCadastralVisibility((prev) => ({
+            ...prev,
+            [layerKey]: !prev[layerKey],
+        }));
+    }, []);
+
+    const handleCadastralSnapshotUpdated = useCallback((snapshot) => {
+        if (!snapshot) return;
+        loadedCadastralIdRef.current = snapshot._id ? String(snapshot._id) : null;
+        setCadastralSnapshot(snapshot);
+        setCadastralGeoAnchor(snapshot.geoAnchor || null);
+        setSelectedParcel(null);
+        setShowBackground360(false);
+        setShowCadastral(true);
+        setIsLayersPanelOpen(true);
+
+        const nextConfig = {
+            hasSnapshot: true,
+            snapshotId: snapshot._id,
+            source: snapshot.source,
+            sourceLabel: snapshot.sourceLabel,
+            fetchedAt: snapshot.fetchedAt,
+            parcelCount: snapshot.layers?.parcels?.length || 0,
+            geoAnchor: snapshot.geoAnchor,
+        };
+        setModels((prev) => prev.map((m) => ({ ...m, cadastralConfig: nextConfig })));
+        setcurrentModel((prev) => (prev ? { ...prev, cadastralConfig: nextConfig } : prev));
+    }, []);
+
+    const handleCadastralSnapshotDeleted = useCallback(() => {
+        loadedCadastralIdRef.current = null;
+        setCadastralSnapshot(null);
+        setCadastralGeoAnchor(null);
+        setSelectedParcel(null);
+        setShowCadastral(false);
+        const resetConfig = { hasSnapshot: false, snapshotId: null, parcelCount: 0 };
+        setModels((prev) => prev.map((m) => ({ ...m, cadastralConfig: resetConfig })));
+        setcurrentModel((prev) => (prev ? { ...prev, cadastralConfig: resetConfig } : prev));
+    }, []);
+
     // Función para cargar un modelo específico sin dejar la escena en blanco
     const loadModel = (model) => {
         const currentCameraState = captureCurrentCameraState();
@@ -1956,6 +2178,8 @@ const App = () => {
 
     const handleToggleEditingMode = () => {
         if (!isEditingMode) {
+            setIsQuickMeasuring(false);
+            setDistanceMarkers([]);
             setOriginalTerrains(allTerrains);
             setIsEditingMode(true);
             setEditMarkersMode(false);
@@ -1975,6 +2199,9 @@ const App = () => {
             setBackground360Rotation(originalBackground360Rotation);
             setBackground360RotationX(originalBackground360RotationX);
             setNorthOffset(originalNorthOffset);
+            if (cadastralSnapshot?.geoAnchor) {
+                setCadastralGeoAnchor(cadastralSnapshot.geoAnchor);
+            }
             setCurrentTerrainMarkers([]);
             setMarkers([]);
             setSelectedMarker(null);
@@ -2568,18 +2795,23 @@ const App = () => {
                     {isModelLoaded &&
                         <Toolbar
                             onToggleLight={changeLight}
-                            onMeasureDistance={() => setEditMarkersMode(!editMarkersMode)}
+                            onMeasureDistance={handleToggleQuickMeasure}
+                            isMeasuringDistance={isQuickMeasuring}
                             onMeasureArea={() => console.log('')}
                             onSelectMode={() => console.log('')}
                             onReset={handleResetMarkers}
                             lightMode={light}
                             showTerrains={toggleTerrains}
+                            areTerrainsVisible={showTerrains}
                             isWireframe={isWireframe}
                             onToggleWireframe={() => setIsWireframe(!isWireframe)}
                             isElevationMode={isElevationMode}
                             onToggleElevation={() => setIsElevationMode(!isElevationMode)}
                             currentView={currentView}
                             onChangeView={(view) => {
+                                if (view !== 'plant' && isBlueprintMode) {
+                                    setIsBlueprintMode(false);
+                                }
                                 if (view === 'free') {
                                     setIsAutoRotate(false);
                                     if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -2604,6 +2836,13 @@ const App = () => {
                             showBackground360={showBackground360}
                             onToggleBackground360={() => setShowBackground360(!showBackground360)}
                             hasBackground360={!!background360}
+                            showContours={showContours}
+                            onToggleContours={handleToggleContours}
+                            showCadastral={showCadastral}
+                            onToggleCadastral={handleToggleCadastral}
+                            hasCadastral={Boolean(cadastralSnapshot)}
+                            isBlueprintMode={isBlueprintMode}
+                            onToggleBlueprintMode={handleToggleBlueprintMode}
                         />}
                 </div>
                 <div className="pointer-events-auto shrink-0">
@@ -2623,6 +2862,76 @@ const App = () => {
                 <div className="absolute left-1/2 -translate-x-1/2 z-[10] pointer-events-auto top-[68px] sm:top-[74px]">
                     <Compass ref={compassRef} onResetNorth={handleResetNorth} />
                 </div>
+            )}
+
+            {/* HUD compacto de medición de distancia (Regla 2 puntos) */}
+            {isModelLoaded && !isEditingMode && (isQuickMeasuring || distanceMarkers.length > 0) && (
+                <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-[40] pointer-events-auto">
+                    <div className="flex items-center gap-3 px-4 py-2 rounded-full bg-black/80 backdrop-blur-md border border-[#0CDBFF]/40 shadow-[0_8px_30px_rgba(0,0,0,0.65)] text-xs text-white whitespace-nowrap">
+                        <span className="w-2 h-2 rounded-full bg-[#0CDBFF] shrink-0" />
+                        {isQuickMeasuring && distanceMarkers.length === 0 && (
+                            <span>Haz clic en el punto inicial (A)</span>
+                        )}
+                        {isQuickMeasuring && distanceMarkers.length === 1 && (
+                            <span>Haz clic en el punto final (B)</span>
+                        )}
+                        {distanceMarkers.length >= 2 && quickMeasuredDistance !== null && (
+                            <span className="flex items-center gap-2">
+                                <span className="text-white/75">Distancia:</span>
+                                <strong className="text-[#0CDBFF] text-sm font-bold">
+                                    {quickMeasuredDistance.toFixed(2)} m
+                                </strong>
+                            </span>
+                        )}
+                        {distanceMarkers.length >= 2 && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setDistanceMarkers([]);
+                                    setIsAutoRotate(false);
+                                    setIsQuickMeasuring(true);
+                                }}
+                                className="px-2.5 py-0.5 rounded-full bg-[#0CDBFF]/15 hover:bg-[#0CDBFF]/25 border border-[#0CDBFF]/35 text-[11px] text-[#0CDBFF] font-medium transition-colors"
+                            >
+                                Nueva
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsQuickMeasuring(false);
+                                setDistanceMarkers([]);
+                            }}
+                            aria-label="Cerrar medición"
+                            className="w-5 h-5 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center text-white/80 hover:text-white transition-colors"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Panel HUD de Plano, Curvas de Nivel y Capas Catastrales */}
+            {isModelLoaded && (
+                <PlanLayersPanel
+                    isOpen={isLayersPanelOpen}
+                    onClose={() => setIsLayersPanelOpen(false)}
+                    showContours={showContours}
+                    onToggleContours={handleToggleContours}
+                    contourInterval={contourInterval}
+                    onChangeContourInterval={setContourInterval}
+                    isBlueprintMode={isBlueprintMode}
+                    onToggleBlueprintMode={handleToggleBlueprintMode}
+                    hasCadastral={Boolean(cadastralSnapshot)}
+                    showCadastral={showCadastral}
+                    onToggleCadastral={handleToggleCadastral}
+                    cadastralSnapshot={cadastralSnapshot}
+                    cadastralGeoAnchor={cadastralGeoAnchor}
+                    cadastralVisibility={cadastralVisibility}
+                    onToggleCadastralLayer={handleToggleCadastralLayer}
+                    selectedParcel={selectedParcel}
+                    onCloseSelectedParcel={() => setSelectedParcel(null)}
+                />
             )}
 
             {/* Vista previa del Plano Esquemático (PDF) antes de descargar */}
@@ -2738,16 +3047,16 @@ const App = () => {
                                 <CaptureHelper onReady={(fn) => { captureSnapshotRef.current = fn; }} />
                                 {/* <CameraDebugger /> */}
 
-                                {editMarkersMode && (
+                                {(editMarkersMode || isQuickMeasuring) && (
                                     <ClickHandler
                                         onAddMarker={
-                                            editMarkerType === 'distance'
+                                            isQuickMeasuring || editMarkerType === 'distance'
                                                 ? handleAddDistanceMarker
                                                 : (selectedTerrain ? handleAddMarkerToSelectedTerrain : handleAddMarker)
                                         }
                                         objectRef={objectRef}
                                         onAddView360Marker={handleAddView360Marker}
-                                        addView360Mode={addView360Mode}
+                                        addView360Mode={!isQuickMeasuring && addView360Mode}
                                     />
                                 )}
                                 {/* {markers.map(marker => (
@@ -2875,7 +3184,7 @@ const App = () => {
                                     </React.Fragment>
                                 ))}
 
-                                {editMarkerType === 'distance' && (
+                                {(editMarkerType === 'distance' || isQuickMeasuring || (!isEditingMode && distanceMarkers.length > 0)) && (
                                     <DistanceVisual
                                         markers={distanceMarkers}
                                     />
@@ -2902,6 +3211,28 @@ const App = () => {
                                 )}
 
                                 {gltf && <ModelComponent gltf={gltf} ref={objectRef} />}
+                                {isModelLoaded && gltf?.scene && showContours && (
+                                    <ContourOverlay3D
+                                        gltfScene={gltf.scene}
+                                        showContours={showContours}
+                                        contourInterval={contourInterval}
+                                        baseElevation={cadastralGeoAnchor?.baseElevation || 0}
+                                        dimTerrain={0}
+                                    />
+                                )}
+                                {isModelLoaded && gltf?.scene && showCadastral && cadastralSnapshot && (
+                                    <CadastralLayer3D
+                                        snapshot={cadastralSnapshot}
+                                        gltfScene={gltf.scene}
+                                        modelBounds={modelBounds}
+                                        geoAnchor={cadastralGeoAnchor}
+                                        northOffset={northOffset}
+                                        visibility={cadastralVisibility}
+                                        selectedParcelId={selectedParcel?.id || null}
+                                        onSelectParcel={setSelectedParcel}
+                                        disableInteraction={editMarkersMode}
+                                    />
+                                )}
                                 {/* <CameraPositioner /> */}
                                 {/* <CameraController terrain={selectedTerrain} /> */}
                                 {currentView !== 'free' && (
@@ -2930,7 +3261,7 @@ const App = () => {
                                     <ErrorBoundary fallback={
                                         <>
                                             <color attach="background" args={["#020b12"]} />
-                                            <FadedGrid />
+                                            <FadedGrid y={modelBounds?.minY != null ? modelBounds.minY - 0.5 : -0.05} />
                                         </>
                                     }>
                                         <Suspense fallback={null}>
@@ -2943,7 +3274,7 @@ const App = () => {
                                 ) : (
                                     <>
                                         <color attach="background" args={["#020b12"]} />
-                                        <FadedGrid />
+                                        <FadedGrid y={modelBounds?.minY != null ? modelBounds.minY - 0.5 : -0.05} />
                                         {isOnline && (
                                             <ErrorBoundary fallback={null}>
                                                 <Suspense fallback={null}>
@@ -3108,7 +3439,7 @@ const App = () => {
                     />
 
                     {isEditingMode && (
-                        <div className="absolute top-[110px] right-[15px] z-[100] bg-black/80 backdrop-blur-md border border-white/10 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 min-w-[320px] max-w-[350px] text-white">
+                        <div className="absolute top-[110px] right-[15px] z-[100] bg-black/80 backdrop-blur-md border border-white/10 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 min-w-[320px] max-w-[350px] max-h-[calc(100dvh-130px)] overflow-y-auto text-white">
                             <div className="flex justify-between items-center border-b border-white/10 pb-2">
                                 <span className="font-bold text-sm text-[#0CDBFF]">Gestión de Marcadores</span>
                                 <span className="text-xs text-white/50">Modo Edición Activo</span>
@@ -3297,6 +3628,14 @@ const App = () => {
                                 </div>
                             )}
 
+                            <CadastralEditorSection
+                                modelId={currentModel?._id || currentModelId}
+                                cadastralSnapshot={cadastralSnapshot}
+                                geoAnchor={cadastralGeoAnchor}
+                                onChangeGeoAnchor={setCadastralGeoAnchor}
+                                onSnapshotUpdated={handleCadastralSnapshotUpdated}
+                                onSnapshotDeleted={handleCadastralSnapshotDeleted}
+                            />
 
                             {selectedTerrain && (
                                 <div className="bg-white/5 border border-[#0CDBFF]/30 rounded-lg p-2.5 flex flex-col gap-2">

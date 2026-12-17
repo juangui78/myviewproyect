@@ -26,6 +26,7 @@ import BeforeAfterTimeline from "./BeforeAfterTimeline.client";
 import MarketingShareMockup from "./MarketingShareMockup.client";
 import FloatingWhatsapp from "./FloatingWhatsapp.client";
 import HowItWorksSection from "./HowItWorksSection.client";
+import HeroVideoShowcase from "./HeroVideoShowcase.client";
 
 // Axios defaults.baseURL removido para soportar deploy de producción con rutas relativas
 
@@ -67,7 +68,7 @@ export default function Home() {
 
 
 
-      <div className="overflow-y-auto overflow-x-hidden h-[100vh] scrollbar relative z-10">
+      <div className="overflow-y-auto overflow-x-hidden h-[100vh] scrollbar scroll-smooth relative z-10">
         <Navbar
           disableAnimation
           isBordered
@@ -146,11 +147,12 @@ export default function Home() {
           </NavbarMenu>
         </Navbar>
 
-        <div className="flex flex-col items-center justify-center min-h-[60vh] py-12 md:py-20 w-full mx-auto relative overflow-hidden">
-          <div className="w-[90%] max-w-7xl flex flex-col lg:flex-row items-center justify-between gap-12 z-10 text-center lg:text-left">
-            {/* Column 1: Text & Actions */}
-            <div className="w-full lg:w-[40%] flex flex-col items-center lg:items-start">
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 tracking-tighter leading-tight flex flex-wrap justify-center lg:justify-start items-center gap-x-3 gap-y-2">
+        {/* Hero Section - Dos bloques equilibrados + video a escala nítida con fade */}
+        <section className="flex flex-col items-center justify-center min-h-[72vh] py-10 md:py-16 w-full mx-auto relative overflow-hidden">
+          <div className="w-[90%] max-w-7xl flex flex-col lg:flex-row items-center justify-between gap-10 lg:gap-8 relative z-10 text-center lg:text-left">
+            {/* Bloque izquierdo: Contenido editorial limpio */}
+            <div className="w-full lg:w-[44%] flex flex-col items-center lg:items-start">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold mb-6 tracking-tight leading-[1.08] flex flex-wrap justify-center lg:justify-start items-center gap-x-3 gap-y-1.5">
                 <span className="text-white">Transforma</span>
                 <RotatingWords />
                 <span className="inline-flex items-center gap-x-3">
@@ -158,71 +160,40 @@ export default function Home() {
                   <span className="text-gradient text-glow-animated">modelos 3D</span>
                 </span>
               </h1>
-              <motion.h2
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.2 }}
-                className="text-lg md:text-xl text-gray-400 mb-8 max-w-xl"
-              >
+
+              <p className="text-base sm:text-lg md:text-xl text-gray-300/85 mb-8 max-w-lg leading-relaxed">
                 Fotogrametría avanzada para construir, planificar y gestionar proyectos con eficiencia del futuro.
-              </motion.h2>
-              <motion.div
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6, delay: 0.3 }}
-                className="flex flex-wrap justify-center lg:justify-start gap-4 mt-2"
-              >
-                {/* <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                  <Button
-                    as={Link}
-                    href="/web/views/login"
-                    size="lg"
-                    className="bg-gradient-to-r from-primary to-secondary text-black font-bold shadow-[0_0_20px_rgba(12,219,255,0.3)] hover:shadow-[0_0_35px_rgba(12,219,255,0.6)] transition-all duration-300 border border-primary/20"
-                  >
-                    Empezar ya
-                  </Button>
-                </motion.div> */}
-                <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                  <Button
-                    as="a"
-                    href="#contacto"
-                    size="lg"
-                    className="bg-transparent border-2 border-primary/45 text-white font-semibold hover:bg-primary/10 transition-all duration-300 shadow-[0_0_15px_rgba(12,219,255,0.1)] hover:border-primary"
-                  >
-                    Solicitar Información
-                  </Button>
-                </motion.div>
-              </motion.div>
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4">
+                <Button
+                  as="a"
+                  href="#contacto"
+                  size="lg"
+                  className="bg-gradient-to-r from-[#0CDBFF] to-[#00C662] text-[#02121B] font-bold px-8 h-12 text-base shadow-[0_0_26px_rgba(12,219,255,0.3)] hover:shadow-[0_0_38px_rgba(12,219,255,0.52)] hover:scale-[1.03] active:scale-[0.98] transition-all duration-300"
+                >
+                  Solicitar Información
+                </Button>
+                <Button
+                  as="a"
+                  href="#servicios"
+                  size="lg"
+                  className="bg-[#02121B]/55 backdrop-blur-md border border-white/20 text-white font-semibold px-6 h-12 text-base hover:border-[#0CDBFF]/60 hover:bg-[#0CDBFF]/10 transition-all duration-300"
+                >
+                  Ver servicios
+                </Button>
+              </div>
             </div>
 
-            {/* Column 2: Showcase Video Card */}
-            <div className="w-full lg:w-[60%] max-w-xl lg:max-w-4xl">
-              <motion.div
-                initial={{ opacity: 0, x: 25 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.4 }}
-                className="w-full rounded-3xl overflow-hidden border border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.8)] aspect-video relative group bg-[#02121B]"
-              >
-                <video
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="metadata"
-                  poster="/videos/landing3_poster.webp"
-                  className="w-full h-full object-cover"
-                >
-                  <source src="/videos/landing3_opt.webm" type="video/webm" />
-                  <source src="/videos/landing3_opt.mp4" type="video/mp4" />
-                </video>
-                <div className="absolute inset-0 bg-gradient-to-tr from-white/0 via-white/5 to-white/0 pointer-events-none" />
-              </motion.div>
+            {/* Bloque derecho: Video a escala nítida (máx. 780px) con fade y tratamiento óptico */}
+            <div className="w-full lg:w-[56%] flex justify-center lg:justify-end">
+              <HeroVideoShowcase />
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Servicios - Niche Navigation Cards */}
-        <div className="w-full py-10 md:py-14">
+        <div id="servicios" className="w-full py-10 md:py-14">
           <div className="w-[90%] md:w-[70%] mx-auto text-center mb-10">
             <motion.h1
               initial={{ opacity: 0, y: 20 }}

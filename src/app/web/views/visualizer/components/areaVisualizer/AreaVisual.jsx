@@ -1,10 +1,19 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { Html, Line } from '@react-three/drei';
 
 const AreaVisual = ({ markers, areaCalculated, pjname, lineHeightOffset = 0, onClick, status = 'disponible' }) => {
   const [area, setArea] = useState(0);
   const [hovered, setHovered] = useState(false);
+  const hoveredRef = useRef(false);
+  hoveredRef.current = hovered;
+  const labelWrapRef = useRef(null);
+  const detailsRef = useRef(null);
+  const compactDotRef = useRef(null);
+  const centroidVecRef = useRef(new THREE.Vector3());
+  const lastScaleRef = useRef(-1);
+  const lastCompactRef = useRef(null);
 
   // Paleta reactiva según el estado comercial del terreno
   const theme = useMemo(() => {
@@ -170,6 +179,64 @@ const AreaVisual = ({ markers, areaCalculated, pjname, lineHeightOffset = 0, onC
     return [sumX / n, avgY, sumZ / n];
   }, [originalPoints]);
 
+  // Extensión horizontal del polígono para escalar la etiqueta proporcionalmente al tamaño real en pantalla
+  const polygonSpan = useMemo(() => {
+    if (originalPoints.length < 2) return 10;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < originalPoints.length; i++) {
+      const p = originalPoints[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    return Math.max(1, Math.hypot(maxX - minX, maxZ - minZ));
+  }, [originalPoints]);
+
+  useFrame(({ camera, size }) => {
+    const wrap = labelWrapRef.current;
+    if (!wrap || markers.length === 0) return;
+
+    const isHover = hoveredRef.current;
+    let scale = 1;
+    let compact = false;
+
+    if (!isHover) {
+      const c = centroidVecRef.current;
+      c.set(centroid[0], centroid[1] + 0.3, centroid[2]);
+      const dist = Math.max(0.01, camera.position.distanceTo(c));
+      const fovRad = ((camera.fov || 50) * Math.PI) / 180;
+      const pxPerUnit = size.height / (2 * dist * Math.tan(fovRad * 0.5));
+      const polyScreenPx = polygonSpan * pxPerUnit;
+
+      if (polyScreenPx < 85) {
+        compact = true;
+        scale = Math.max(0.62, Math.min(0.85, polyScreenPx / 95));
+      } else if (polyScreenPx < 150) {
+        scale = Math.max(0.72, Math.min(1, polyScreenPx / 150));
+      }
+    }
+
+    const roundedScale = Math.round(scale * 50) / 50;
+    if (roundedScale !== lastScaleRef.current) {
+      lastScaleRef.current = roundedScale;
+      wrap.style.transform = `scale(${roundedScale})`;
+    }
+    if (compact !== lastCompactRef.current) {
+      lastCompactRef.current = compact;
+      if (detailsRef.current) {
+        detailsRef.current.style.display = compact ? 'none' : 'flex';
+      }
+      if (compactDotRef.current) {
+        compactDotRef.current.style.display = compact ? 'inline-block' : 'none';
+      }
+      wrap.style.padding = compact ? '2px 7px' : '0px';
+      wrap.style.borderRadius = compact ? '9999px' : '0px';
+      wrap.style.backgroundColor = compact ? 'rgba(2, 12, 20, 0.78)' : 'transparent';
+      wrap.style.border = compact ? `1px solid ${theme.badgeBorder}` : '1px solid transparent';
+    }
+  });
+
   // Calcular la distancia entre cada par de puntos consecutivos
   const segments = useMemo(() => {
     if (originalPoints.length < 3) return [];
@@ -295,45 +362,57 @@ const AreaVisual = ({ markers, areaCalculated, pjname, lineHeightOffset = 0, onC
             centroid[2]
           ]}
           style={{ pointerEvents: 'auto' }}
-          zIndexRange={[0, 5000]}
+          zIndexRange={hovered ? [5000, 4500] : [4000, 0]}
         >
-          <div style={{
-            color: 'white',
-            textAlign: 'center',
-            fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-            whiteSpace: 'nowrap',
-            cursor: 'pointer',
-            textShadow: '0 2px 4px rgba(0,0,0,0.9), 0 0 10px rgba(0,0,0,0.7)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-          }}
-          onClick={onClick}
+          <div
+            ref={labelWrapRef}
+            style={{
+              color: 'white',
+              textAlign: 'center',
+              fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
+              textShadow: '0 2px 4px rgba(0,0,0,0.9), 0 0 10px rgba(0,0,0,0.7)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              transformOrigin: 'center center',
+              transition: 'transform 120ms ease-out, background-color 120ms ease-out',
+            }}
+            onClick={onClick}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
           >
-            <div style={{ fontSize: '13px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.textColor }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '13px', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.textColor }}>
+              <span
+                ref={compactDotRef}
+                style={{ display: 'none', width: '6px', height: '6px', borderRadius: '50%', backgroundColor: theme.badgeText, flexShrink: 0 }}
+              />
               {pjname || "Área"}
             </div>
-            <div style={{ fontSize: '15px', fontWeight: '800', color: 'white', marginTop: '2px' }}>
-              {(pjname === "Concepcion" ? 3.333 : area).toFixed(2)} m²
-            </div>
-            <div style={{
-              marginTop: '4px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '2px 7px',
-              borderRadius: '8px',
-              fontSize: '9px',
-              fontWeight: '800',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              backgroundColor: theme.badgeBg,
-              border: `1px solid ${theme.badgeBorder}`,
-              color: theme.badgeText,
-              backdropFilter: 'blur(4px)',
-            }}>
-              <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: theme.badgeText }} />
-              {theme.label}
+            <div ref={detailsRef} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div style={{ fontSize: '15px', fontWeight: '800', color: 'white', marginTop: '2px' }}>
+                {(pjname === "Concepcion" ? 3.333 : area).toFixed(2)} m²
+              </div>
+              <div style={{
+                marginTop: '4px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '2px 7px',
+                borderRadius: '8px',
+                fontSize: '9px',
+                fontWeight: '800',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                backgroundColor: theme.badgeBg,
+                border: `1px solid ${theme.badgeBorder}`,
+                color: theme.badgeText,
+                backdropFilter: 'blur(4px)',
+              }}>
+                <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: theme.badgeText }} />
+                {theme.label}
+              </div>
             </div>
           </div>
         </Html>
