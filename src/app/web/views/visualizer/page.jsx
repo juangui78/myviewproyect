@@ -2864,10 +2864,10 @@ const App = () => {
                 </div>
             )}
 
-            {/* HUD compacto de medición de distancia (Regla 2 puntos) */}
+            {/* HUD compacto de medición de distancia (debajo de la brújula en móvil, abajo en escritorio) */}
             {isModelLoaded && !isEditingMode && (isQuickMeasuring || distanceMarkers.length > 0) && (
-                <div className="fixed bottom-14 left-1/2 -translate-x-1/2 z-[40] pointer-events-auto">
-                    <div className="flex items-center gap-3 px-4 py-2 rounded-full bg-black/80 backdrop-blur-md border border-[#0CDBFF]/40 shadow-[0_8px_30px_rgba(0,0,0,0.65)] text-xs text-white whitespace-nowrap">
+                <div className="fixed top-[116px] sm:top-auto sm:bottom-14 left-1/2 -translate-x-1/2 z-[40] pointer-events-auto max-w-[calc(100vw-24px)]">
+                    <div className="flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-black/80 backdrop-blur-md border border-[#0CDBFF]/40 shadow-[0_8px_30px_rgba(0,0,0,0.65)] text-xs text-white whitespace-nowrap">
                         <span className="w-2 h-2 rounded-full bg-[#0CDBFF] shrink-0" />
                         {isQuickMeasuring && distanceMarkers.length === 0 && (
                             <span>Haz clic en el punto inicial (A)</span>
@@ -3247,7 +3247,7 @@ const App = () => {
                                                 }
                                             }
                                         }}
-                                        minDistance={0.5}
+                                        minDistance={0.2}
                                         minPolarAngle={0.05}
                                         maxPolarAngle={Math.PI / 2}
                                         enableDamping={true}
