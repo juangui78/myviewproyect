@@ -14,6 +14,7 @@ import Link from "next/link";
 export default function Login() {
   const router = useRouter();
   const [error, setError] = useState(false);
+  const [errorRequest, setErrorRequest] = useState(false);
 
   useEffect(() => {
     document.title = "MyView | Iniciar Sesión";
@@ -48,7 +49,9 @@ export default function Login() {
                   }}>
                   <div className="flex justify-center items-center text-[#FD6358] w-full border border-[#FD6358]/50 bg-[#FD6358]/10 p-[0.7rem] rounded-xl">
                     <AlertCircleOutline /> 
-                    <span className="text-sm ml-[5px] text-[#FD6358]">Correo y/o contraseña incorrecta</span>
+                    <span className="text-sm ml-[5px] text-[#FD6358]">
+                      {errorRequest ? ("Demasiados intentos. Intente mas tarde") : ("Correo y/o contraseña incorrecta")}
+                    </span>
                   </div>
                 </motion.div>
               ) : null}
@@ -60,6 +63,7 @@ export default function Login() {
               validationSchema={validationSchemaLogin}
               onSubmit={ async (values) => {
                 setError(false);
+                setErrorRequest(false);
 
                 const { email, password } = values;
 
@@ -70,18 +74,19 @@ export default function Login() {
                 });
 
                 // Auto-retry once on failure (handles database cold start timeouts)
-                if (!response || !response.ok) {
-                  console.warn("Intento de login fallido/timed out por posible cold start. Reintentando...");
-                  await new Promise(resolve => setTimeout(resolve, 800));
-                  response = await signIn('credentials', {
-                    email : email,
-                    password: password,
-                    redirect : false
-                  });
-                }
+                // if (!response || !response.ok) {
+                //   console.warn("Intento de login fallido/timed out por posible cold start. Reintentando...");
+                //   await new Promise(resolve => setTimeout(resolve, 800));
+                //   response = await signIn('credentials', {
+                //     email : email,
+                //     password: password,
+                //     redirect : false
+                //   });
+                // }
 
                 if (!response || !response.ok) { // if response is not ok
                   setError(true);
+                  if (response?.error === "Too many request") setErrorRequest(true);
                   return;
                 }
 
