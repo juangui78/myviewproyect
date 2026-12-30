@@ -4,6 +4,7 @@ import { dbConnected } from '@/api/libs/mongoose';
 import User from '@/api/models/users'
 import Company from "@/api/models/company";
 import bcrypt from "bcryptjs";
+import { getLimiters } from "@/api/libs/rateLimitLogin";
 
 dbConnected();
 
@@ -17,6 +18,17 @@ const AuthOptions ={
       },
       async authorize(credentials, req) {
         await dbConnected();
+
+        const {  byIp, byUser } = getLimiters();
+        const ip = req?.headers?.["x-forwarded-for"]?.split(",")[0].trim() ?? "desconocida";
+        const clave = `${ip}:${credentials?.email.trim().toLowerCase()}`;
+
+        try {
+          await byIp.consume(ip);
+          const r = await byUser.consume(clave);
+        } catch (error) {
+          throw new Error("Too many request");
+        }
         
         const userFound = await User.findOne(
           {email : credentials?.email},
@@ -50,6 +62,8 @@ const AuthOptions ={
           id_company : planUser._id
         };
 
+        await byUser.delete(clave);
+        
         const user = userWithData;
         return user;
       }
